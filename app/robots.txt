@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /editor
+Disallow: /auth
+Disallow: /profile
+Disallow: /api/
+
+Sitemap: https://movieinsider.vercel.app/sitemap.xml
