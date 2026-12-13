@@ -15,7 +15,6 @@ export async function middleware(request: NextRequest) {
   if (!hasAuthCookie) {
     return NextResponse.next({ request });
   }
-
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(url, anonKey, {

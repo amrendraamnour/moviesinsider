@@ -276,7 +276,8 @@ export async function getPostBySlug(
     `
     )
     .eq("slug", slug)
-    .single();
+    .eq("status", "published")
+    .maybeSingle();
 
   if (error || !data) {
     return { post: null, isDemo: false };
@@ -460,7 +461,6 @@ const fetchCachedPostFacets = unstable_cache(
   ["post-facets"],
   { revalidate: 60 }
 );
-
 export async function getPostFacets() {
   const { isConfigured } = getSupabaseConfig();
   if (!isConfigured) {

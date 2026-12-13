@@ -16,7 +16,6 @@ export function createPublicClient() {
     },
   });
 }
-
 export async function createClient() {
   const { url, anonKey, isConfigured } = getSupabaseConfig();
   if (!isConfigured) {
@@ -52,7 +51,6 @@ export async function getCurrentUserProfile(): Promise<Profile | null> {
     .getAll()
     .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
   if (!hasAuthCookie) return null;
-
   const supabase = await createClient();
   if (!supabase) return null;
 

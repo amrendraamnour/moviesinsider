@@ -64,7 +64,6 @@ const fetchCachedActiveAds = unstable_cache(
   ["active-ads"],
   { revalidate: 60 }
 );
-
 export async function getActiveAds(
   placement?: AdPlacement,
   pageTarget?: AdPageTarget
