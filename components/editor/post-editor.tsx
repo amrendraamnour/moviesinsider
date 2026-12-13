@@ -32,6 +32,7 @@ import {
   Eye,
   FileText,
   Globe,
+  GripVertical,
   Heading1,
   Heading2,
   Image as ImageIcon,
@@ -141,6 +142,21 @@ export function PostEditor({
     type: "success" | "error";
     message: string;
   } | null>(null);
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [dragEnabledId, setDragEnabledId] = useState<string | null>(null);
+  const [highlightedBlockId, setHighlightedBlockId] = useState<string | null>(
+    null
+  );
+
+  const handlePreviewBlockClick = (blockId: string) => {
+    setActiveTab("content");
+    setHighlightedBlockId(blockId);
+    setTimeout(() => {
+      const el = document.getElementById(`editor-block-${blockId}`);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 50);
+  };
 
   useEffect(() => {
     fetch("/api/categories")
@@ -179,6 +195,22 @@ export function PostEditor({
     const next = [...blocks];
     const [item] = next.splice(index, 1);
     next.splice(target, 0, item);
+    setBlocks(next);
+  };
+
+  const reorderBlock = (fromIndex: number, toIndex: number) => {
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= blocks.length ||
+      toIndex >= blocks.length
+    ) {
+      return;
+    }
+    const next = [...blocks];
+    const [item] = next.splice(fromIndex, 1);
+    next.splice(toIndex, 0, item);
     setBlocks(next);
   };
 
@@ -555,17 +587,81 @@ export function PostEditor({
                     Content Blocks ({blocks.length})
                   </h2>
                   <span className="text-xs text-muted-foreground">
-                    Title &bull; Subtitle &bull; Text &bull; Image &bull; Backlink
+                    Drag handle to reorder &bull; Title &bull; Subtitle &bull; Text &bull; Image &bull; Backlink
                   </span>
                 </div>
 
-                {blocks.map((block, index) => (
+                {blocks.map((block, index) => {
+                  const isDragging = draggedIndex === index;
+                  const isDragOver =
+                    dragOverIndex === index &&
+                    draggedIndex !== null &&
+                    draggedIndex !== index;
+                  const isHighlighted = highlightedBlockId === block.id;
+
+                  return (
                   <div
+                    id={`editor-block-${block.id}`}
                     key={block.id}
-                    className="p-4 rounded-xl border bg-card space-y-3"
+                    onClick={() => setHighlightedBlockId(block.id)}
+                    draggable={dragEnabledId === block.id}
+                    onDragStart={(e) => {
+                      setDraggedIndex(index);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", block.id);
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dragOverIndex !== index) {
+                        setDragOverIndex(index);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverIndex === index) {
+                        setDragOverIndex(null);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (draggedIndex !== null) {
+                        reorderBlock(draggedIndex, index);
+                      }
+                      setDraggedIndex(null);
+                      setDragOverIndex(null);
+                      setDragEnabledId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedIndex(null);
+                      setDragOverIndex(null);
+                      setDragEnabledId(null);
+                    }}
+                    className={`p-4 rounded-xl border bg-card space-y-3 transition-all ${
+                      isDragging ? "opacity-50 scale-[0.99]" : ""
+                    } ${
+                      isDragOver
+                        ? "border-primary ring-2 ring-primary/25 bg-primary/5"
+                        : isHighlighted
+                          ? "border-primary ring-2 ring-primary/30 bg-primary/5"
+                          : ""
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <Badge variant="outline" className="capitalize gap-1.5">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onMouseDown={() => setDragEnabledId(block.id)}
+                          onMouseUp={() => setDragEnabledId(null)}
+                          onMouseLeave={() => {
+                            if (draggedIndex === null) setDragEnabledId(null);
+                          }}
+                          title="Drag to reorder block"
+                          aria-label="Drag to reorder block"
+                          className="cursor-grab active:cursor-grabbing p-1 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                        >
+                          <GripVertical className="h-4 w-4" />
+                        </button>
+                        <Badge variant="outline" className="capitalize gap-1.5">
                         {block.type === "title" && (
                           <Heading1 className="h-3.5 w-3.5" />
                         )}
@@ -583,6 +679,7 @@ export function PostEditor({
                         )}
                         {block.type === "link" ? "Backlink" : block.type}
                       </Badge>
+                      </div>
 
                       <div className="flex items-center gap-1">
                         <Button
@@ -775,7 +872,8 @@ export function PostEditor({
                       </div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
 
                 {/* Quick Add Block Bar */}
                 <div className="p-4 rounded-xl border border-dashed bg-muted/20 flex flex-wrap items-center gap-2">
@@ -1064,7 +1162,11 @@ export function PostEditor({
               </figure>
             )}
 
-            <BlockRenderer blocks={blocks} />
+            <BlockRenderer
+              blocks={blocks}
+              onBlockClick={handlePreviewBlockClick}
+              activeBlockId={highlightedBlockId}
+            />
           </div>
         )}
       </div>

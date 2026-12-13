@@ -70,10 +70,14 @@ export function BlockRenderer({
   blocks,
   withinPostAds = [],
   adsenseClientId = "",
+  onBlockClick,
+  activeBlockId,
 }: {
   blocks: ContentBlock[];
   withinPostAds?: Ad[];
   adsenseClientId?: string;
+  onBlockClick?: (blockId: string) => void;
+  activeBlockId?: string | null;
 }) {
   if (!blocks || blocks.length === 0) {
     return null;
@@ -103,9 +107,30 @@ export function BlockRenderer({
     <div className="space-y-6">
       {blocks.map((block, index) => {
         const adsAfterBlock = injectionPoints.get(index) ?? [];
+        const isInteractive = Boolean(onBlockClick);
+        const isActive = isInteractive && activeBlockId === block.id;
 
         return (
-          <div key={block.id} className="space-y-6">
+          <div
+            key={block.id}
+            onClick={
+              isInteractive
+                ? (e) => {
+                    e.preventDefault();
+                    onBlockClick?.(block.id);
+                  }
+                : undefined
+            }
+            className={`space-y-6 ${
+              isInteractive
+                ? "cursor-pointer rounded-lg transition-all p-2 -mx-2 hover:bg-muted/40"
+                : ""
+            } ${
+              isActive
+                ? "ring-2 ring-primary/50 bg-primary/5"
+                : ""
+            }`}
+          >
             {block.type === "title" && (
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight pt-4">
                 {block.content}
