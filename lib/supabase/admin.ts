@@ -1,6 +1,19 @@
 import { createClient } from "@supabase/supabase-js";
 import { getSupabaseConfig } from "./config";
 
+export function validateServiceRoleKey(): string | null {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";
+  if (!key) {
+    return "SUPABASE_SERVICE_ROLE_KEY is missing.";
+  }
+  const isJwt = key.startsWith("eyJ") && key.split(".").length === 3;
+  const isSbSecret = key.startsWith("sb_secret_");
+  if (!isJwt && !isSbSecret) {
+    return "SUPABASE_SERVICE_ROLE_KEY is invalid (looks like a UUID or placeholder). Copy the full 'service_role' secret JWT (starts with 'eyJ...') from Supabase Dashboard → Project Settings → API → Legacy API Keys (or 'sb_secret_...' from API Keys).";
+  }
+  return null;
+}
+
 export function createAdminClient() {
   const { url, isConfigured } = getSupabaseConfig();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || "";

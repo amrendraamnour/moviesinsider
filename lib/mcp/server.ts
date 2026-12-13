@@ -1,5 +1,9 @@
 import { revalidatePath } from "next/cache";
-import { createAdminClient, resolveDefaultAuthorId } from "@/lib/supabase/admin";
+import {
+  createAdminClient,
+  resolveDefaultAuthorId,
+  validateServiceRoleKey,
+} from "@/lib/supabase/admin";
 import { estimateReadingTime } from "@/lib/supabase/posts";
 import { defaultCategories } from "@/menu.config";
 import { siteConfig } from "@/site.config";
@@ -282,6 +286,14 @@ export async function executeMcpTool(
   name: string,
   args: Record<string, unknown>
 ): Promise<{ content: { type: "text"; text: string }[]; isError?: boolean }> {
+  const keyError = validateServiceRoleKey();
+  if (keyError) {
+    return {
+      isError: true,
+      content: [{ type: "text", text: keyError }],
+    };
+  }
+
   const supabase = createAdminClient();
   if (!supabase) {
     return {
@@ -395,7 +407,14 @@ export async function executeMcpTool(
             ],
           };
         }
-        const resp = await fetch(sourceUrl);
+        const resp = await fetch(sourceUrl, {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (compatible; MovieInsiderBot/1.0; +https://movieinsider.vercel.app)",
+            Accept: "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+          },
+          redirect: "follow",
+        });
         if (!resp.ok) {
           return {
             isError: true,
