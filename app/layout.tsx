@@ -119,6 +119,19 @@ export default async function RootLayout({
           font.variable
         )}
       >
+        <Script
+          id="google-analytics-script"
+          async
+          src="https://www.googletagmanager.com/gtm.js?id=G-MRP3VSQ7RT"
+          strategy="afterInteractive"
+        />
+        <Script id="google-analytics-init" strategy="afterInteractive">
+          {`
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+          `}
+        </Script>
         {adSettings.adsense_client_id && (
           <Script
             id="google-adsense-script"
