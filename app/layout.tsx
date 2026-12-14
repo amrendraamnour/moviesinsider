@@ -125,6 +125,12 @@ export default async function RootLayout({
           src="https://www.googletagmanager.com/gtm.js?id=G-MRP3VSQ7RT"
           strategy="afterInteractive"
         />
+        <Script
+          id="google-tag-manager-script"
+          async
+          src="https://www.googletagmanager.com/gtm.js?id=GTM-WCKM5TNR"
+          strategy="afterInteractive"
+        />
         <Script id="google-analytics-init" strategy="afterInteractive">
           {`
             window.dataLayer = window.dataLayer || [];
