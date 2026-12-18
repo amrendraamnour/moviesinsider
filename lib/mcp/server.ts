@@ -4,6 +4,7 @@ import {
   resolveDefaultAuthorId,
   validateServiceRoleKey,
 } from "@/lib/supabase/admin";
+import { convertImageToAvif } from "@/lib/media/convert-to-avif";
 import { estimateReadingTime } from "@/lib/supabase/posts";
 import { defaultCategories } from "@/menu.config";
 import { siteConfig } from "@/site.config";
@@ -456,17 +457,28 @@ export async function executeMcpTool(
         };
       }
 
-      if (typeof args.filename === "string" && args.filename.includes(".")) {
-        ext = args.filename.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "jpg";
-      } else if (contentType.includes("/")) {
-        ext = contentType.split("/")[1].replace(/[^a-z0-9]/gi, "") || "jpg";
-        if (ext === "jpeg") ext = "jpg";
+      let finalBuffer = buffer;
+      try {
+        const converted = await convertImageToAvif(buffer);
+        finalBuffer = converted.buffer;
+        contentType = converted.contentType;
+        ext = converted.ext;
+      } catch {
+        if (typeof args.filename === "string" && args.filename.includes(".")) {
+          ext =
+            args.filename.split(".").pop()?.replace(/[^a-z0-9]/gi, "") ||
+            "jpg";
+        } else if (contentType.includes("/")) {
+          ext =
+            contentType.split("/")[1].replace(/[^a-z0-9]/gi, "") || "jpg";
+          if (ext === "jpeg") ext = "jpg";
+        }
       }
 
       const fileName = `mcp/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
       const { error: uploadError } = await supabase.storage
         .from("post-images")
-        .upload(fileName, buffer, {
+        .upload(fileName, finalBuffer, {
           contentType,
           upsert: true,
         });

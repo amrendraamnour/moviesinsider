@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, getCurrentUserProfile } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { convertImageToAvif } from "@/lib/media/convert-to-avif";
 import type { ContentBlock } from "@/lib/supabase/types";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 interface RawStorageItem {
@@ -149,6 +151,81 @@ export async function GET() {
   });
 
   return NextResponse.json({ files });
+}
+
+export async function POST(request: NextRequest) {
+  const profile = await getCurrentUserProfile();
+  if (!profile || (profile.role !== "admin" && profile.role !== "editor")) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
+  }
+
+  const supabase = createAdminClient() ?? (await createClient());
+  if (!supabase) {
+    return NextResponse.json(
+      { error: "Supabase is not configured" },
+      { status: 503 }
+    );
+  }
+
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid multipart form data" },
+      { status: 400 }
+    );
+  }
+
+  const file = formData.get("file");
+  if (!file || !(file instanceof File)) {
+    return NextResponse.json({ error: "Missing file field" }, { status: 400 });
+  }
+
+  if (file.size === 0 || file.size > 15 * 1024 * 1024) {
+    return NextResponse.json(
+      { error: "File must be non-empty and <= 15MB" },
+      { status: 400 }
+    );
+  }
+
+  const rawBuffer = Buffer.from(await file.arrayBuffer());
+  let uploadBuffer: Buffer = rawBuffer;
+  let contentType = file.type || "image/avif";
+  let ext = file.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "avif";
+
+  if (!file.type || file.type.startsWith("image/")) {
+    try {
+      const converted = await convertImageToAvif(rawBuffer);
+      uploadBuffer = converted.buffer;
+      contentType = converted.contentType;
+      ext = converted.ext;
+    } catch {
+      // Fallback for non-raster images like SVG if sharp cannot rasterize
+    }
+  }
+
+  const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error: uploadError } = await supabase.storage
+    .from("post-images")
+    .upload(fileName, uploadBuffer, {
+      contentType,
+      upsert: true,
+    });
+
+  if (uploadError) {
+    return NextResponse.json({ error: uploadError.message }, { status: 500 });
+  }
+
+  const {
+    data: { publicUrl },
+  } = supabase.storage.from("post-images").getPublicUrl(fileName);
+
+  return NextResponse.json({
+    publicUrl,
+    path: fileName,
+    contentType,
+  });
 }
 
 export async function DELETE(request: NextRequest) {

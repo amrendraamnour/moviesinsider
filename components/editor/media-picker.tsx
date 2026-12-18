@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -69,31 +68,38 @@ export function MediaPickerButton({
   }, [open]);
 
   const handleUpload = async (file: File) => {
-    const supabase = createClient();
-    if (!supabase) return;
-
     setUploading(true);
     setError(null);
     try {
-      const ext = file.name.split(".").pop() || "jpg";
-      const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      const { error: uploadError } = await supabase.storage
-        .from("post-images")
-        .upload(fileName, file, { upsert: true });
+      const formData = new FormData();
+      formData.append("file", file);
 
-      if (uploadError) {
-        setError(uploadError.message);
+      const res = await fetch("/api/media", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Upload failed.");
         return;
       }
 
-      const {
-        data: { publicUrl },
-      } = supabase.storage.from("post-images").getPublicUrl(fileName);
-
-      onSelect(publicUrl);
+      onSelect(data.publicUrl);
       setOpen(false);
+    } catch {
+      setError("Network error while uploading image.");
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleModalPaste = (e: React.ClipboardEvent) => {
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const imgItem = items.find((i) => i.type.startsWith("image/"));
+    const file = imgItem?.getAsFile() || e.clipboardData?.files?.[0];
+    if (file && file.type.startsWith("image/")) {
+      e.preventDefault();
+      handleUpload(file);
     }
   };
 
@@ -160,7 +166,10 @@ export function MediaPickerButton({
       </Button>
 
       {open && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          onPaste={handleModalPaste}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
           <div className="w-full max-w-4xl rounded-xl border bg-background shadow-xl overflow-hidden flex flex-col max-h-[88vh]">
             {/* Modal Header */}
             <div className="px-5 py-4 border-b flex flex-wrap items-center justify-between gap-3">

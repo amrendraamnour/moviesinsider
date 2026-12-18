@@ -1,7 +1,9 @@
-import React from "react";
+"use client";
+
+import React, { useState } from "react";
 import type { Ad, ContentBlock, LinkBlock } from "@/lib/supabase/types";
 import { AdRotator } from "@/components/ads/ad-rotator";
-import { ArrowUpRight, Link2 } from "lucide-react";
+import { ArrowUpRight, GripVertical, Link2 } from "lucide-react";
 
 function isSafeUrl(raw: string): boolean {
   const trimmed = raw.trim();
@@ -72,13 +74,18 @@ export function BlockRenderer({
   adsenseClientId = "",
   onBlockClick,
   activeBlockId,
+  onBlockReorder,
 }: {
   blocks: ContentBlock[];
   withinPostAds?: Ad[];
   adsenseClientId?: string;
   onBlockClick?: (blockId: string) => void;
   activeBlockId?: string | null;
+  onBlockReorder?: (fromIndex: number, toIndex: number) => void;
 }) {
+  const [previewDragIndex, setPreviewDragIndex] = useState<number | null>(null);
+  const [previewOverIndex, setPreviewOverIndex] = useState<number | null>(null);
+
   if (!blocks || blocks.length === 0) {
     return null;
   }
@@ -103,16 +110,75 @@ export function BlockRenderer({
     }
   }
 
+  const isInteractive = Boolean(onBlockClick || onBlockReorder);
+  const canDrag = Boolean(onBlockReorder);
+
   return (
     <div className="space-y-6">
       {blocks.map((block, index) => {
         const adsAfterBlock = injectionPoints.get(index) ?? [];
-        const isInteractive = Boolean(onBlockClick);
         const isActive = isInteractive && activeBlockId === block.id;
+        const isDragging = previewDragIndex === index;
+        const isDragOver = previewOverIndex === index && previewDragIndex !== index;
 
         return (
           <div
             key={block.id}
+            draggable={canDrag}
+            onDragStart={
+              canDrag
+                ? (e) => {
+                    setPreviewDragIndex(index);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", block.id);
+                  }
+                : undefined
+            }
+            onDragOver={
+              canDrag
+                ? (e) => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (previewOverIndex !== index) {
+                      setPreviewOverIndex(index);
+                    }
+                  }
+                : undefined
+            }
+            onDragLeave={
+              canDrag
+                ? () => {
+                    if (previewOverIndex === index) {
+                      setPreviewOverIndex(null);
+                    }
+                  }
+                : undefined
+            }
+            onDrop={
+              canDrag
+                ? (e) => {
+                    e.preventDefault();
+                    const droppedId = e.dataTransfer.getData("text/plain");
+                    const fromIdx =
+                      previewDragIndex !== null
+                        ? previewDragIndex
+                        : blocks.findIndex((b) => b.id === droppedId);
+                    if (fromIdx !== -1 && fromIdx !== index) {
+                      onBlockReorder?.(fromIdx, index);
+                    }
+                    setPreviewDragIndex(null);
+                    setPreviewOverIndex(null);
+                  }
+                : undefined
+            }
+            onDragEnd={
+              canDrag
+                ? () => {
+                    setPreviewDragIndex(null);
+                    setPreviewOverIndex(null);
+                  }
+                : undefined
+            }
             onClick={
               isInteractive
                 ? (e) => {
@@ -121,16 +187,30 @@ export function BlockRenderer({
                   }
                 : undefined
             }
-            className={`space-y-6 ${
+            className={`space-y-6 relative group/preview-block ${
               isInteractive
                 ? "cursor-pointer rounded-lg transition-all p-2 -mx-2 hover:bg-muted/40"
                 : ""
+            } ${canDrag ? "cursor-grab active:cursor-grabbing" : ""} ${
+              isDragging ? "opacity-50 scale-[0.99]" : ""
             } ${
-              isActive
-                ? "ring-2 ring-primary/50 bg-primary/5"
-                : ""
+              isDragOver
+                ? "ring-2 ring-primary bg-primary/10"
+                : isActive
+                  ? "ring-2 ring-primary/50 bg-primary/5"
+                  : ""
             }`}
           >
+            {canDrag && (
+              <span
+                aria-hidden="true"
+                className="absolute right-2 top-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-background/90 border text-[10px] text-muted-foreground opacity-0 group-hover/preview-block:opacity-100 transition-opacity pointer-events-none shadow-xs"
+              >
+                <GripVertical className="h-3 w-3" />
+                Drag
+              </span>
+            )}
+
             {block.type === "title" && (
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight pt-4">
                 {block.content}

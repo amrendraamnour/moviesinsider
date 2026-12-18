@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
 import type {
   ContentBlock,
   ContentBlockType,
@@ -220,50 +219,61 @@ export function PostEditor({
 
   const handleImageUpload = async (
     file: File,
-    targetKey: "cover" | string
+    targetKey: "cover" | "og" | string
   ) => {
-    const supabase = createClient();
-    if (!supabase) {
-      setFeedback({
-        type: "error",
-        message: "Supabase is not configured. Paste an image URL instead.",
-      });
-      return;
-    }
-
     setUploadingKey(targetKey);
     setFeedback(null);
 
     try {
-      const ext = file.name.split(".").pop() || "jpg";
-      const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      const { error: uploadError } = await supabase.storage
-        .from("post-images")
-        .upload(fileName, file, { upsert: true });
+      const formData = new FormData();
+      formData.append("file", file);
 
-      if (uploadError) {
+      const res = await fetch("/api/media", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
         setFeedback({
           type: "error",
-          message: `Upload failed: ${uploadError.message}. You can still paste any external image URL.`,
+          message: `Upload failed: ${data.error || "Unknown error"}. You can still paste any external image URL.`,
         });
         return;
       }
 
-      const {
-        data: { publicUrl },
-      } = supabase.storage.from("post-images").getPublicUrl(fileName);
-
+      const publicUrl = data.publicUrl as string;
       if (targetKey === "cover") {
         setCoverImageUrl(publicUrl);
+      } else if (targetKey === "og") {
+        setOgImageUrl(publicUrl);
       } else {
         updateBlock(targetKey, { url: publicUrl });
       }
       setFeedback({
         type: "success",
-        message: "Image uploaded to Supabase Storage.",
+        message: "Image converted to AVIF and uploaded to Supabase Storage.",
+      });
+    } catch {
+      setFeedback({
+        type: "error",
+        message: "Network error while uploading image.",
       });
     } finally {
       setUploadingKey(null);
+    }
+  };
+
+  const handleImagePaste = (
+    e: React.ClipboardEvent<HTMLInputElement>,
+    targetKey: "cover" | "og" | string
+  ) => {
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const imgItem = items.find((i) => i.type.startsWith("image/"));
+    const file = imgItem?.getAsFile() || e.clipboardData?.files?.[0];
+    if (file && file.type.startsWith("image/")) {
+      e.preventDefault();
+      handleImageUpload(file, targetKey);
     }
   };
 
@@ -537,9 +547,10 @@ export function PostEditor({
                     <div className="flex gap-2">
                       <Input
                         id="cover-url"
-                        placeholder="https://..."
+                        placeholder="Paste image or https://... (auto AVIF)"
                         value={coverImageUrl}
                         onChange={(e) => setCoverImageUrl(e.target.value)}
+                        onPaste={(e) => handleImagePaste(e, "cover")}
                       />
                       <label className="cursor-pointer">
                         <input
@@ -760,11 +771,12 @@ export function PostEditor({
                       <div className="space-y-3">
                         <div className="flex gap-2">
                           <Input
-                            placeholder="Image URL (https://...)"
+                            placeholder="Paste image or https://... (auto AVIF)"
                             value={block.url}
                             onChange={(e) =>
                               updateBlock(block.id, { url: e.target.value })
                             }
+                            onPaste={(e) => handleImagePaste(e, block.id)}
                           />
                           <label className="cursor-pointer">
                             <input
@@ -1081,9 +1093,12 @@ export function PostEditor({
                   <div className="flex gap-2">
                     <Input
                       id="og-image-url"
-                      placeholder={coverImageUrl || "https://..."}
+                      placeholder={
+                        coverImageUrl || "Paste image or https://... (auto AVIF)"
+                      }
                       value={ogImageUrl}
                       onChange={(e) => setOgImageUrl(e.target.value)}
+                      onPaste={(e) => handleImagePaste(e, "og")}
                     />
                     <MediaPickerButton onSelect={(url) => setOgImageUrl(url)} />
                   </div>
@@ -1166,6 +1181,12 @@ export function PostEditor({
               blocks={blocks}
               onBlockClick={handlePreviewBlockClick}
               activeBlockId={highlightedBlockId}
+              onBlockReorder={(fromIdx, toIdx) => {
+                reorderBlock(fromIdx, toIdx);
+                setDraggedIndex(null);
+                setDragOverIndex(null);
+                setDragEnabledId(null);
+              }}
             />
           </div>
         )}
